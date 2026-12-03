@@ -1,0 +1,69 @@
+Pemecahan Masalah
+=================
+
+Masalah umum terkait pemasangan PHP, jaringan emulator, dan runner tes
+saat menjalankan abot_chat bersama backend PHP.
+
+Perintah php Tidak Ditemukan di Arch Linux
+------------------------------------------
+
+Gejala: Menjalankan "php -S 0.0.0.0:8000" gagal dengan "command not found".
+
+Solusi: Pasang paket php lewat pacman lalu jalankan server dari folder
+root repositori:
+
+  sudo pacman -S php
+  cd ..
+  php -S 0.0.0.0:8000
+
+Emulator Android Tidak Bisa Mengakses localhost:8000
+----------------------------------------------------
+
+Penyebab: Di dalam emulator Android, "localhost" merujuk pada perangkat
+emulator itu sendiri, bukan host yang menjalankan PHP.
+
+Solusi:
+
+  * Pilih preset "Emulator Android" di Pengaturan
+    (http://10.0.2.2:8000/index.php). AppSettings sudah memilih alamat
+    ini otomatis ketika defaultTargetPlatform == TargetPlatform.android.
+
+  * Pastikan android/app/src/main/AndroidManifest.xml mempertahankan izin
+    android.permission.INTERNET dan android:usesCleartextTraffic="true"
+    agar lalu lintas HTTP lokal tidak diblokir Android 9 ke atas.
+
+Koneksi Gagal dari Perangkat Android Fisik
+------------------------------------------
+
+Penyebab: Alamat 10.0.2.2 hanya berlaku di dalam emulator Android.
+
+Solusi:
+
+  * Jalankan PHP di semua antarmuka: php -S 0.0.0.0:8000
+  * Masukkan alamat IP LAN komputer host di Pengaturan, misalnya:
+    http://192.168.1.10:8000/index.php
+
+flutter test Gagal HTTP 403 saat Koneksi WebSocket
+--------------------------------------------------
+
+Gejala: Menjalankan flutter test memunculkan pesan:
+"WebSocketException: Connection to 'http://127.0.0.1:...#' was not
+upgraded to websocket, HTTP status code: 403".
+
+Penyebab: Variabel lingkungan proxy shell (http_proxy / HTTP_PROXY)
+mencegat traffic WebSocket lokal 127.0.0.1 milik test listener Flutter.
+
+Solusi: Jalankan tes tanpa variabel proxy:
+
+  env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY \
+      -u all_proxy -u ALL_PROXY flutter test
+
+flutter pub get Gagal karena Error TLS / Offline
+------------------------------------------------
+
+Penyebab: Berjalan tanpa akses langsung ke pub.dev sementara seluruh
+paket sudah tersimpan di ~/.pub-cache.
+
+Solusi:
+
+  flutter pub get --offline

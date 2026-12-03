@@ -1,0 +1,100 @@
+Arsitektur abot_chat
+====================
+
+Menjelaskan pembagian modul, alur state searah, serta aturan tema dan
+geometri tata letak pada abot_chat.
+
+Batas Lapisan
+-------------
+
+Kode di bawah lib/ dibagi ke tiga lapisan agar urusan jaringan HTTP dan
+penguraian JSON tidak bercampur ke dalam widget Flutter:
+
+  lib/data/          Model API mentah, klien HTTP, dan ChatRepository
+  lib/domain/        Model immutable ChatMessage dan AppSettings
+  lib/ui/core/       Tema, skala jarak, dan token ShapeBorder bersama
+  lib/ui/features/   ChatViewModel (ChangeNotifier) dan widget chat
+
+Arah ketergantungan selalu satu arah dari atas ke bawah:
+
+  ChatScreen / SettingsSheet
+      |
+      v  (ListenableBuilder + aksi pengguna)
+  ChatViewModel
+      |
+      v  (async Future<ChatMessage>)
+  ChatRepository
+      |
+      v  (GET ?key=...&input=...)
+  AbotApiService -> ../index.php
+
+Siklus Pesan & Coba Lagi
+------------------------
+
+Saat mengirim pesan, ChatMessage pengguna langsung ditambahkan agar UI
+merespons seketika, lalu isSending = true menampilkan TypingIndicator:
+
+  sendMessage(text)
+      |
+      +-- tambah ChatMessage pengguna
+      +-- isSending = true, notifyListeners()
+      +-- AbotApiService.sendMessage(...)
+             |
+             +-- HTTP 200 (response != null)
+             |     -> tambah ChatMessage bot
+             |
+             +-- AbotApiException / SocketException / TimeoutException
+                   -> tambah ChatMessage error(failedInput: text)
+
+Gelembung error menyimpan failedInput sehingga retryMessage(errorMessage)
+dapat menghapus gelembung error lama dan mengirim ulang teks asli tanpa
+menggandakan gelembung pesan pengguna.
+
+Tema & Geometri Antarmuka
+-------------------------
+
+AppTheme.build() membentuk skema terang dan gelap dari ColorScheme.fromSeed
+dengan DynamicSchemeVariant.tonalSpot serta hierarki permukaan datar:
+
+  * Kanvas & permukaan:
+    - Latar Scaffold:       surfaceContainerLowest
+    - AppBar & kartu:       surfaceContainerLow (surfaceContainerHigh
+                            untuk kartu bagian di SettingsSheet)
+    - Balon bot & input:    surfaceContainerHigh
+    - Balon pengguna:       primaryContainer / onPrimaryContainer
+    - Balon error:          errorContainer / onErrorContainer
+    - Kolom Pengaturan:     OutlineInputBorder (DropdownMenu & TextField)
+    - Chip saran:           latar transparan dengan border outline 8dp
+
+  * Aturan jarak & radius konsentris (lib/ui/core/theme/m3_shapes.dart):
+    - Skala jarak memakai grid 4dp/8dp (xs=4, sm=8, md=12, lg=16, xl=24).
+    - Kontainer bersarang menghitung outerRadius = innerRadius + padding:
+      kartu Topik pilihan (28 = 16 ListTile + 12 padding) dan kartu
+      Tanyakan sesuatu (24 = 8 Chip + 16 padding).
+
+  * Primitif ShapeBorder (lib/ui/core/theme/m3_shapes.dart):
+    - softCookie: StarBorder 8 sudut membulat pada emblem AppBar &
+      swatch Violet.
+    - clover: StarBorder 4 kelopak (innerRadiusRatio 0.56) pada emblem
+      halaman awal dan swatch Sage.
+    - hexagon: StarBorder.polygon 6 sisi membulat pada avatar bot dan
+      swatch Terakota.
+    - diamond: StarBorder.polygon 4 sisi (rotasi 0 derajat) pada ikon
+      daftar, titik indikator mengetik, dan swatch Biru.
+    - sendArch & composerArch: Pasangan D-arch RoundedSuperellipseBorder
+      setinggi 52dp (sudut dalam 8dp, lengkung luar 26dp) untuk
+      memisahkan kartu input dan tombol kirim.
+    - squircle(): RoundedSuperellipseBorder untuk Card.filled, swatch
+      Amber, dialog, dan bottom sheet.
+    - messageBubbleRadius(): Sudut asimetris (20dp luar, 8dp grup,
+      4dp ekor) untuk mengelompokkan pesan berurutan.
+
+  * Tata letak bottom sheet Pengaturan (SettingsSheet):
+    - Kartu Tampilan: label palet aktif di header, SegmentedButton
+      Sistem/Terang/Gelap, dan 5 swatch warna dengan target sentuh
+      minimal 48x48dp.
+    - Kartu Backend PHP: DropdownMenu Preset Server selebar kartu yang
+      sinkron dengan perubahan URL API, kolom URL API dan API Key, serta
+      kartu hasil tes koneksi.
+    - Baris bawah: tombol Tes Koneksi dan Simpan (tinggi 52dp) di luar
+      tumpukan kartu.

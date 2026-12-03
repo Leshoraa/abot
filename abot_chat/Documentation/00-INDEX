@@ -1,0 +1,9 @@
+Indeks Dokumentasi
+==================
+
+Dokumentasi teknis untuk abot_chat.
+
+  * 00-INDEX             Berkas ini
+  * architecture.txt     Batas modul, alur MVVM, dan geometri antarmuka
+  * api-contract.txt     Kontrak endpoint PHP abot dan penanganan error
+  * troubleshooting.txt  Pemasangan PHP, jaringan emulator, dan isu tes

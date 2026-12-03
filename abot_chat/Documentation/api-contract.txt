@@ -1,0 +1,69 @@
+Kontrak API PHP abot
+====================
+
+Menjelaskan cara AbotApiService berkomunikasi dengan backend PHP dari
+dosen pada ../index.php tanpa mengubah kode server.
+
+Format Permintaan
+-----------------
+
+  GET <endpointUrl>?key=<apiKey>&input=<message>
+
+Header yang dikirim oleh AbotApiService:
+
+  * Accept: application/json
+
+Parameter:
+
+  * key (wajib, bawaan: qna-st407)
+    Divalidasi oleh server terhadap $_API_KEY di ../index.php.
+
+  * input (wajib)
+    Pertanyaan pengguna. Server menormalisasi spasi dan tanda baca
+    ([.,?!]) lalu memilih satu jawaban acak dari entri dengan skor
+    similar_text() tertinggi di ../data.json.
+
+Format Respons
+--------------
+
+Seluruh respons (baik 200 OK maupun error 4xx/5xx) mengembalikan JSON
+UTF-8 dengan field berikut:
+
+  * timestamp: Waktu server (YYYY-MM-DD HH:MM:SS)
+  * message:   "OK" jika berhasil, atau keterangan error dari server
+  * input:     Teks input pada 200 OK, atau null saat error
+  * response:  Balasan terpilih pada 200 OK, atau null saat error
+
+Kode Status & Penanganan Error
+------------------------------
+
+AbotApiService memeriksa statusCode HTTP dan tetap mengurai JSON saat
+error agar antarmuka dapat menampilkan pesan diagnostik dari PHP:
+
+  * 200 OK:
+    Wajib memiliki field response non-null; jika tidak, melempar
+    AbotApiException.
+
+  * 400 Bad Request:
+    "Missing required parameters: 'key' and 'input'."
+
+  * 401 Unauthorized:
+    "API Key is not valid."
+
+  * 405 Method Not Allowed:
+    "Method not allowed. Use GET."
+
+  * 500 Internal Server Error:
+    "Failed to load knowledge base." (data.json hilang atau rusak)
+
+  * Error jaringan / klien:
+    TimeoutException (bawaan 10 detik), SocketException, dan
+    ClientException ditangkap lalu dipetakan ke pesan error berbahasa
+    Indonesia di dalam AbotApiException.
+
+Uji Koneksi
+-----------
+
+ChatRepository.testConnection() mengirim input="halo" memakai kandidat
+endpointUrl dan apiKey dari SettingsSheet tanpa mengubah daftar pesan
+percakapan yang sedang aktif.
