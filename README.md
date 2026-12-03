@@ -1,120 +1,88 @@
-# abot
+# abot & abot_chat
 
-Server chatbot sederhana untuk pembelajaran. Client mengirim pertanyaan lewat parameter GET `input` beserta API key pada parameter `key`, lalu server membalas dengan JSON berisi jawaban yang paling mirip dari basis pengetahuan `data.json`.
+Fork dari [bayusetiaji/abot](https://github.com/bayusetiaji/abot) yang menambahkan klien chatbot Flutter (`abot_chat/`) di atas backend tanya jawab PHP asli dari dosen (`index.php`, `funcs.php`, `data.json`, `test.php`) tanpa mengubah kode server.
 
-## Struktur file
+---
 
-| File | Peran |
-|---|---|
-| `index.php` | Endpoint HTTP (API server). Validasi method, parameter, API key, lalu kirim jawaban JSON |
-| `funcs.php` | Logika inti: baca data, normalisasi teks, cari jawaban terdekat |
-| `data.json` | Basis pengetahuan berupa daftar `input` → beberapa `response` |
-| `test.php` | Klien uji berbasis terminal (CLI), bukan bagian dari server |
+## Pratinjau UI
 
-## Cara pakai
+<p align="center">
+  <img src="screenshots/welcome.png" width="18%" alt="Halaman awal" />
+  <img src="screenshots/chat.png" width="18%" alt="Chat mode gelap" />
+  <img src="screenshots/chat-light.png" width="18%" alt="Chat mode terang" />
+  <img src="screenshots/settings.png" width="18%" alt="Bottom sheet pengaturan" />
+  <img src="screenshots/dialog.png" width="18%" alt="Dialog hapus percakapan" />
+</p>
 
-Endpoint: `GET index.php`
+---
 
-| Parameter | Wajib | Keterangan |
+## Struktur Proyek
+
+| Path | Peran | Keterangan |
 |---|---|---|
-| `key` | Ya | API key. Saat ini: `qna-st407` |
-| `input` | Ya | Pertanyaan dari user |
+| `index.php`, `funcs.php`, `data.json`, `test.php` | Backend PHP | Endpoint HTTP GET JSON, pencocokan kemiripan teks (`similar_text()`), basis pengetahuan, dan skrip uji CLI asli dari upstream `bayusetiaji/abot`. |
+| `abot_chat/` | Klien Flutter | Aplikasi Flutter berlapis dengan integrasi HTTP GET, pengaturan server dan tema secara langsung, serta unit dan widget test. |
+| `screenshots/` | Pratinjau UI | Tangkapan layar ukuran HP (`412x915 @ 2.0x`) untuk tampilan utama, chat, pengaturan, dan dialog konfirmasi. |
 
-Contoh:
+---
 
-```
-GET /index.php?key=qna-st407&input=halo
-```
+## Cara Menjalankan
 
-```json
-{
-  "timestamp": "2026-12-02 10:00:00",
-  "message": "OK",
-  "input": "halo",
-  "response": "Hai!"
-}
-```
-
-Dengan `curl`:
+### 1. Jalankan backend PHP (dari root repositori)
 
 ```bash
-curl "http://localhost/abot/index.php?key=qna-st407&input=halo"
+php -S 0.0.0.0:8000
 ```
 
-### Respons error
-
-| Kondisi | HTTP | `message` |
-|---|---|---|
-| Method bukan GET | 405 | `Method not allowed. Use GET.` |
-| `key` atau `input` tidak dikirim | 400 | `Missing required parameters: 'key' and 'input'.` |
-| `key` salah | 401 | `API Key is not valid.` |
-| `data.json` gagal dimuat | 500 | `Failed to load knowledge base.` |
-
-## Alur request di `index.php`
-
-1. **Header CORS** (`index.php:3-5`)
-   Mengizinkan semua origin, method `GET`/`OPTIONS`, dan header `Content-Type`. Ini supaya bisa dipanggil dari app/browser lain.
-
-2. **Preflight OPTIONS** (`index.php:7-10`)
-   Kalau method `OPTIONS`, langsung balas `204` dan berhenti.
-
-3. **Siapkan output default** (`index.php:14-21`)
-   - API key server di-hardcode: `$_API_KEY = "qna-st407"`.
-   - `$output` berisi `timestamp`, `message`, `input`, `response`.
-
-4. **Validasi berlapis** (`index.php:23-47`)
-   - Bukan `GET` → **405** `"Method not allowed. Use GET."`
-   - `key` atau `input` tidak ada → **400** `"Missing required parameters: 'key' and 'input'."`
-   - `key` salah → **401** `"API Key is not valid."`
-   - `key` benar → muat `data.json`:
-     - gagal/tidak valid → **500** `"Failed to load knowledge base."`
-     - berhasil → `message = "OK"`, `input` dikembalikan, dan `response` diisi hasil `get_response()`.
-
-5. **Kirim JSON** (`index.php:49-50`)
-   `Content-Type: application/json` lalu `json_encode` (UTF-8, karakter unicode tidak di-escape).
-
-## Alur di `funcs.php`
-
-- **`load_data($file_name)`** (`funcs.php:3-11`)
-  Cek file ada → baca isi → `json_decode(..., true)` jadi array asosiatif. Kalau file tidak ada → `false`; kalau JSON rusak → `null` (ditangani sebagai error di `index.php`).
-
-- **`normalize($input)`** (`funcs.php:20-25`)
-  `trim` → huruf kecil (`strtolower`) → hapus **semua spasi** (`\s+` → kosong) → buang `. , ? !`.
-  Contoh: `" Halo, apa kabar? "` → `"haloapakabar"`.
-
-- **`get_response($input, $qna)`** (`funcs.php:27-45`)
-  1. Normalisasi input user.
-  2. Loop semua entri di `data.json`, normalisasi juga tiap `input` pola.
-  3. Hitung kemiripan dengan `similar_text()`; persentasenya ditampung di `$simscore`.
-  4. Simpan indeks dengan skor tertinggi (`$idxmax`).
-  5. Ambil `response` milik entri itu (berupa array), lalu pilih **satu secara acak** dengan `random_int()`.
-
-- **`scoredump()`** (`funcs.php:13-18`)
-  Helper debug: cetak skor kemiripan semua entri. **Tidak dipakai** oleh `index.php`.
-
-## Format `data.json`
-
-Array objek, tiap objek:
-
-```json
-{
-  "input": "halo",
-  "response": ["Halo! Ada yang bisa aku bantu?", "Hai!", "Halo, senang bertemu denganmu."]
-}
-```
-
-Satu pertanyaan pola punya beberapa variasi jawaban agar bot tidak monoton.
-
-## `test.php`
-
-`test.php` adalah klien uji berbasis CLI (`abot-client`) untuk memastikan daftar pertanyaan-jawaban di `data.json` berjalan dengan baik.
-
-- Membaca `data.json` **lokal** dari folder yang sama (bukan URL remote).
-- Loop `readline("Me: ")`; input kosong dilewati; `/exit` keluar.
-- Mencetak hasil `get_response()` — jadi ini hanya untuk mencoba logika tanpa lewat HTTP.
-
-Jalankan dengan:
+Atau uji logika basis pengetahuan lewat CLI tanpa HTTP server:
 
 ```bash
 php test.php
 ```
+
+### 2. Jalankan aplikasi Flutter
+
+```bash
+cd abot_chat
+flutter pub get --offline
+flutter run
+```
+
+### 3. Verifikasi analisis statis dan pengujian
+
+```bash
+cd abot_chat
+flutter analyze
+flutter test
+```
+
+---
+
+## API Server PHP (`index.php`)
+
+Server menerima permintaan `GET index.php?key=<apiKey>&input=<pertanyaan>` dan mengembalikan JSON UTF-8 dengan field `timestamp`, `message`, `input`, dan `response`.
+
+| Kondisi | HTTP | `message` |
+|---|---|---|
+| Permintaan valid | 200 | `OK` |
+| Parameter `key` atau `input` kosong | 400 | `Missing required parameters: 'key' and 'input'.` |
+| API key tidak cocok | 401 | `API Key is not valid.` |
+| Method HTTP bukan `GET` | 405 | `Method not allowed. Use GET.` |
+| Gagal memuat `data.json` | 500 | `Failed to load knowledge base.` |
+
+---
+
+## Konfigurasi Bawaan Klien Flutter
+
+| Pengaturan | Nilai Bawaan | Keterangan |
+|---|---|---|
+| Endpoint (Desktop / Web) | `http://localhost:8000/index.php` | Dipilih otomatis saat berjalan di desktop maupun web. |
+| Endpoint (Emulator Android) | `http://10.0.2.2:8000/index.php` | Mengarah ke loopback host dari dalam emulator Android. |
+| API Key | `qna-st407` | Sesuai `$_API_KEY` di `index.php` dan dapat diubah di Pengaturan. |
+| Palet Warna | `Sage` (`#437F3F`) | Dapat diganti langsung di Pengaturan (`Sage`, `Violet`, `Biru`, `Terakota`, `Amber`). |
+
+---
+
+## Dokumentasi Lanjutan
+
+Baca [abot_chat/README.md](abot_chat/README.md) untuk panduan teknis klien Flutter, atau buka [abot_chat/Documentation/00-INDEX](abot_chat/Documentation/00-INDEX) untuk detail arsitektur, kontrak API, dan pemecahan masalah.
